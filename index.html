@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>DMP 數量瀏覽平台 — DMP 數量瀏覽</title>
+<meta name="claude:search" content="建築模型數量瀏覽器：左側是依工項、材料、樓層分組的數量樹，右側是 3D 白模，點選數量即亮顯對應構件位置。類似 BIM 數量檢視器。">
+<style>
+  /* 主題 A「終端機」＝DESIGN (1)：炭黑底、骨白字、等寬遙測標籤、膠囊控制項、無陰影、字重 400
+     主題 B「專刊」  ＝DESIGN (2)：油灰紙底、黑字黑細線、單一無襯線字體、2px 直角、訊號黃只做重點 */
+  :root {
+    --bg:#12130f; --fg:#e4dfda; --dim:rgba(228,223,218,.55); --line:#3c3c38; --faint:rgba(228,223,218,.08);
+    --panel:rgba(18,19,15,.94); --btn-bg:transparent; --btn-line:#3c3c38; --btn-radius:9999px; --hl:#f5c2c8;
+    --ui:"JetBrains Mono","IBM Plex Mono",Consolas,"Microsoft JhengHei UI","Microsoft JhengHei",monospace;
+    --sans:Inter,"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC",sans-serif;
+    --display:"Departure Mono","VT323","JetBrains Mono",Consolas,monospace;
+    --w-display:400; --w-ui:400; --ui-track:-0.6px; --ui-case:uppercase; --display-track:-2px; --display-lh:.7;
+  }
+  [data-theme~="putty"] {
+    --bg:#cac7b4; --fg:#000000; --dim:rgba(0,0,0,.55); --line:#000000; --faint:rgba(0,0,0,.06);
+    --panel:#ffffff; --btn-bg:#cac7b4; --btn-line:#000000; --btn-radius:2px; --hl:#ffdd00;
+    --ui:Inter,"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",sans-serif;
+    --display:Inter,"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",sans-serif;
+    --w-display:500; --w-ui:500; --ui-track:-0.08px; --ui-case:none; --display-track:-0.02em; --display-lh:.88;
+    --hover:#b8b5a3; --input-bg:#ffffff; --tree-bg:#ffffff; --rule:#cccccc; --active-bg:#ffdd00; --active-fg:#000000;
+    --fin-bg:#ffdd00; --fin-fg:#000000; --fin-line:#000000;
+  }
+  /* 主題 C「色票」＝使用者的 Color Chips：沿用專刊版面，顏色全取自色票（淺底為色票棕灰的淡調，字色＝最深橄欖灰） */
+  [data-theme~="chips"] {
+    --bg:#e7e2d9; --fg:#393e38; --dim:#757c79; --line:#b5ad9f; --faint:rgba(57,62,56,.07);
+    --panel:#f3f0ea; --btn-bg:transparent; --btn-line:#b5ad9f; --btn-radius:4px; --hl:#a47c6b;
+    --hover:#ddd6ca; --input-bg:#f3f0ea; --tree-bg:#f3f0ea; --rule:#ddd6ca; --active-bg:#455b64; --active-fg:#f3f0ea;
+    --fin-bg:#a47c6b; --fin-fg:#f3f0ea; --fin-line:#a47c6b;
+  }
+  [data-theme~="chips"] header { --fg:#f3f0ea; --dim:#b5ad9f; --btn-line:#757c79; --input-bg:#455b64; --hover:#455b64;
+    background:#393e38; color:var(--fg); border-bottom-color:#393e38; }
+  [data-theme~="chips"] header input.pill::placeholder { color:#b5ad9f; }
+  [data-theme~="chips"] .node.active > .lab .sw { box-shadow:0 0 0 1.5px var(--active-fg); }
+  [data-theme~="chips"] .sec .tl, [data-theme~="chips"] #floors .t { color:#6d4d4a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:var(--sans); font-size:13px; font-weight:400; line-height:1.25; }
+  b, strong, h1, h2, h3 { font-weight:inherit; }
+  #app { display:grid; grid-template-columns:var(--sideW,420px) 1fr; grid-template-rows:auto 1fr; height:100vh; }
+  .tl { font-family:var(--ui); font-size:12px; letter-spacing:var(--ui-track); text-transform:var(--ui-case); color:var(--dim); font-weight:var(--w-ui); }
+  header { grid-column:1/3; display:flex; align-items:flex-end; gap:12px; padding:12px; }
+  [data-theme~="putty"] header { border-bottom:1px solid var(--line); padding:16px; gap:16px; }
+  header .mark { font-family:var(--display); font-size:32px; line-height:var(--display-lh); letter-spacing:-1px; white-space:nowrap; font-weight:var(--w-display); }
+  [data-theme~="putty"] header .mark { font-weight:700; font-size:28px; text-transform:uppercase; }
+  header .sub { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-bottom:1px; }
+  .pill { font-family:var(--ui); font-size:12px; letter-spacing:var(--ui-track); font-weight:var(--w-ui); color:var(--fg); background:var(--btn-bg); border:1px solid var(--btn-line); border-radius:var(--btn-radius); padding:6px 14px; cursor:pointer; line-height:1.25; }
+  .pill:hover { border-color:var(--fg); }
+  [data-theme~="putty"] .pill:hover { background:var(--hover); }
+  [data-theme~="putty"] input.pill, [data-theme~="putty"] select.pill { background:var(--input-bg); }
+  input.pill { cursor:text; outline:none; }
+  input.pill::placeholder { color:var(--dim); }
+  select.pill { appearance:none; padding-right:14px; }
+  select.pill option { background:var(--bg); color:var(--fg); }
+  #side { position:relative; display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); }
+  #gutter { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:5; }
+  #gutter:hover, #gutter.drag { background:var(--faint); }
+  .sec { padding:12px; display:flex; flex-direction:column; gap:8px; }
+  [data-theme~="putty"] .sec { padding:16px; border-bottom:1px solid var(--line); }
+  .row { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+  .chip { font-family:var(--ui); font-size:12px; letter-spacing:var(--ui-track); padding:4px 10px; border-radius:var(--btn-radius); border:1px solid var(--fg); cursor:pointer; user-select:none; font-weight:var(--w-ui); }
+  [data-theme~="putty"] .chip { background:var(--input-bg); }
+  .chip.off { border-color:var(--line); color:var(--dim); text-decoration:line-through; }
+  [data-theme~="putty"] .chip.off { background:transparent; border-color:var(--rule); }
+  label.ck { display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--dim); font-family:var(--ui); font-size:12px; letter-spacing:var(--ui-track); }
+  input[type=checkbox] { accent-color:var(--fg); margin:0; }
+  #tree { flex:1; overflow:auto; padding:4px 0 12px; scrollbar-color:var(--line) transparent; }
+  [data-theme~="putty"] #tree { background:var(--tree-bg); scrollbar-color:var(--rule) transparent; }
+  .node > .lab { display:flex; align-items:center; gap:8px; padding:4px 12px 4px calc(12px + var(--d) * 14px); cursor:pointer; white-space:nowrap; border-left:2px solid transparent; }
+  [data-theme~="putty"] .node > .lab { border-bottom:1px solid var(--rule); padding-top:6px; padding-bottom:6px; }
+  .node > .lab:hover { background:var(--faint); }
+  .node.active > .lab { background:var(--faint); border-left-color:var(--fg); }
+  [data-theme~="putty"] .node.active > .lab { background:var(--active-bg); color:var(--active-fg); border-left-color:var(--fg); }
+  [data-theme~="putty"] .node.active > .lab .ct { color:inherit; opacity:.75; }
+  .node .tw { width:10px; color:var(--dim); flex:none; text-align:center; font-family:var(--ui); }
+  .node .sw { width:8px; height:8px; border-radius:var(--btn-radius); flex:none; }
+  [data-theme~="putty"] .node .sw { box-shadow:inset 0 0 0 1px var(--fg); }
+  .node .nm { overflow:hidden; text-overflow:ellipsis; flex:1; }
+  .node .qt, .node .ct { font-family:var(--ui); font-size:12px; letter-spacing:var(--ui-track); font-variant-numeric:tabular-nums; }
+  .node .ct { color:var(--dim); min-width:44px; text-align:right; }
+  #status { padding:12px; }
+  [data-theme~="putty"] #status { border-top:1px solid var(--line); padding:12px 16px; }
+  #view { position:relative; min-width:0; min-height:0; overflow:hidden; }
+  #view canvas { display:block; }
+  #readout { position:absolute; left:12px; top:12px; pointer-events:none; display:flex; flex-direction:column; gap:8px; max-width:calc(100% - 160px); }
+  [data-theme~="putty"] #readout { left:24px; top:24px; }
+  #readout .big { font-family:var(--display); font-weight:var(--w-display); font-size:clamp(40px,6vw,80px); line-height:var(--display-lh); letter-spacing:var(--display-track); white-space:nowrap; }
+  [data-theme~="putty"] #readout .big { font-size:clamp(48px,7vw,116px); }
+  #readout .big small { font-size:.38em; letter-spacing:0; margin-left:8px; }
+  #readout .lbl { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #floors { position:absolute; right:12px; top:12px; max-height:calc(100% - 24px); overflow:auto; display:flex; flex-direction:column; gap:4px; padding:8px; background:var(--panel); scrollbar-color:var(--line) transparent; }
+  [data-theme~="putty"] #floors { background:var(--tree-bg); border:1px solid var(--line); border-radius:6px; padding:12px; right:16px; top:16px; }
+  #floors .t { display:flex; justify-content:space-between; gap:12px; padding-bottom:4px; }
+  #floors .t a { cursor:pointer; color:var(--fg); text-decoration:underline; text-underline-offset:2px; }
+  #floors label { display:flex; align-items:center; gap:8px; cursor:pointer; white-space:nowrap; font-family:var(--ui); font-size:12px; letter-spacing:var(--ui-track); }
+  #floors label b { color:var(--dim); margin-left:auto; padding-left:8px; cursor:pointer; visibility:hidden; }
+  #floors label:hover b { visibility:visible; }
+  #floors label b:hover { color:var(--fg); text-decoration:underline; }
+  #floors i.fin { font-style:normal; font-size:10px; line-height:1; padding:2px 4px; border:1px solid var(--hl); color:var(--hl); border-radius:var(--btn-radius); }
+  [data-theme~="putty"] #floors i.fin { background:var(--fin-bg); color:var(--fin-fg); border-color:var(--fin-line); }
+  #floors .fin-key { display:flex; align-items:center; gap:6px; padding-bottom:4px; }
+  #view.info-open #floors, #view.narrow.info-open #readout { display:none; }
+  #legend { pointer-events:auto; display:flex; flex-direction:column; gap:2px; max-height:min(46vh, 420px); overflow:auto; width:300px; margin-top:4px; padding:4px; background:var(--panel); scrollbar-color:var(--line) transparent; }
+  [data-theme~="putty"] #legend { background:var(--tree-bg); border:1px solid var(--line); border-radius:6px; padding:8px; }
+  #legend:empty { display:none; }
+  #legend .li { display:grid; grid-template-columns:10px 1fr auto; column-gap:8px; align-items:center; cursor:pointer; padding:3px 4px; border-radius:2px; }
+  #legend .li:hover { background:var(--faint); }
+  #legend .li .sw { width:10px; height:10px; border-radius:var(--btn-radius); }
+  [data-theme~="putty"] #legend .li .sw { box-shadow:inset 0 0 0 1px var(--fg); }
+  #legend .li .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #legend .li .qt { font-family:var(--ui); font-size:12px; letter-spacing:var(--ui-track); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #legend .li .bar { grid-column:2/4; height:2px; background:var(--line); margin-top:2px; }
+  #legend .li .bar i { display:block; height:100%; }
+  #legend .more { color:var(--dim); padding:3px 4px; }
+  #info { position:absolute; right:12px; top:12px; width:min(460px, calc(100% - 24px)); max-height:calc(100% - 24px); overflow:auto; background:var(--panel); border:1px solid var(--line); padding:0 12px 12px; display:none; scrollbar-color:var(--line) transparent; }
+  [data-theme~="putty"] #info { border:1px solid var(--line); border-radius:6px; padding:0 16px 12px; right:16px; top:16px; }
+  #info td.it { padding-top:8px; }
+  #info tr.fr td { padding-top:0; }
+  #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:50; }
+  #info .hd { display:flex; align-items:center; gap:8px; padding:12px 0 8px; position:sticky; top:0; background:var(--panel); }
+  #info .hd b { flex:1; font-size:16px; }
+  [data-theme~="putty"] #info .hd b { font-size:20px; font-weight:500; }
+  #info .hd span { cursor:pointer; color:var(--dim); }
+  #info table { border-collapse:collapse; width:100%; }
+  #info td, #info th { padding:4px 8px 4px 0; text-align:left; vertical-align:top; font-weight:400; }
+  [data-theme~="putty"] #info td, [data-theme~="putty"] #info th { border-bottom:1px solid var(--rule); }
+  #info th { color:var(--dim); white-space:nowrap; font-family:var(--ui); font-size:12px; letter-spacing:var(--ui-track); }
+  #info td.n { text-align:right; font-family:var(--ui); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #info .f { color:var(--dim); font-family:Consolas,var(--ui); font-size:11px; word-break:break-all; }
+  #info tr.h th { padding-top:12px; text-transform:var(--ui-case); }
+  #hint { position:absolute; left:12px; bottom:12px; pointer-events:none; }
+</style>
+<script>try { const t = localStorage.getItem('dmpUiTheme') || 'chips'; document.documentElement.dataset.theme = t === 'chips' ? 'putty chips' : t === 'putty' ? 'putty' : ''; } catch {}</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="loading" class="tl">載入模型中…</div>
+<div id="app">
+  <header>
+    <div class="mark">DMP/QTO</div>
+    <div class="sub tl" id="ttl"></div>
+    <input type="text" id="search" class="pill" placeholder="搜尋構件編號 C3 / B1-1" style="width:220px">
+    <button id="btnCsv" class="pill" title="把目前選取節點的明細匯出 CSV">匯出 CSV</button>
+    <button id="btnFit" class="pill">全景</button>
+    <button id="btnProj" class="pill" title="等角（正交）／透視切換">等角</button>
+    <button id="btnTheme" class="pill" title="切換主題：色票 → 終端機 DESIGN (1) → 專刊 DESIGN (2)">主題：色票</button>
+  </header>
+  <aside id="side">
+    <div class="sec">
+      <div class="tl">數量資料庫 · 分組順序</div>
+      <div class="row" id="dims"></div>
+    </div>
+    <div class="sec">
+      <div class="tl">構件類別 · 點選切換</div>
+      <div class="row" id="kinds"></div>
+      <label class="ck"><input type="checkbox" id="chkVirtual"> 顯示無數量／虛構件</label>
+      <label class="ck" title="改用 DMP 裡快易新設定的材料顯示色（太暗的仍用色票）"><input type="checkbox" id="chkKyx"> 快易新材料色</label>
+    </div>
+    <div id="tree"></div>
+    <div id="status" class="tl"></div>
+    <div id="gutter" title="拖曳調整寬度"></div>
+  </aside>
+  <main id="view">
+    <div id="readout"><div class="tl lbl" id="roL"></div><div class="big" id="roV"></div><div class="tl lbl" id="roS"></div><div id="legend"></div></div>
+    <div id="hint" class="tl">左鍵旋轉 · 右鍵平移 · 滾輪縮放 · 點構件看明細 · 雙擊樹節點拉近 · Esc 回上一層</div>
+    <div id="floors"></div>
+    <div id="info"><div class="hd"><b id="infoT"></b><span id="infoX">✕</span></div><div id="infoB"></div></div>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+
+const CASES = [{"id": "D1C4204", "title": "藍圖-雋業建設北屯榮德段35地號店鋪住宅(C4204) 2026-03-02（D1C4204）"}, {"id": "D1C4501", "title": "藍圖台中市西屯區惠來厝段305地號集合住宅大樓新建工程(C4501) 2026-03-02（D1C4501）"}, {"id": "D120251117", "title": "D120251117"}];
+async function loadModel() {
+  const id = CASES.some(c => c.id === location.hash.slice(1)) ? location.hash.slice(1) : CASES[0].id;
+  const sel = document.createElement('select');
+  sel.style.cssText = 'margin-left:12px;font:inherit;padding:4px 6px;max-width:22vw';
+  sel.innerHTML = CASES.map(c => `<option value="${c.id}">${c.id}　${c.title.replace(/^藍圖-?/, "").replace(/ 20\d\d-\d\d-\d\d.*/, "")}</option>`).join('');
+  sel.value = id;
+  sel.onchange = () => { location.hash = sel.value; location.reload(); };
+  document.getElementById('ttl').after(sel);
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#e7e2d9;color:#393e38;font:16px sans-serif;z-index:99';
+  box.textContent = '載入模型資料…'; document.body.append(box);
+  const res = await fetch(`data/${id}.json`);
+  const reader = res.body.getReader(); const parts = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    parts.push(value); got += value.length;
+    box.textContent = `載入模型資料… ${(got / 1048576).toFixed(1)} MB`;
+  }
+  const m = JSON.parse(await new Blob(parts).text()); box.remove(); return m;
+}
+const M = await loadModel();
+const KINDS = M.kinds, FLOORS = M.floors, ITEMS = M.items, ELS = M.elements, Q = M.q;
+document.getElementById('ttl').textContent = M.title;
+document.title = M.title + ' — DMP 數量瀏覽';
+
+// ---------- 色盤 ----------
+// 骨白＝無選取時的模型；分色只在選了節點後出現（資料色，深底可讀的低彩度）
+const THEMES = {
+  terminal: { name: '終端機', clear: 0x12130f, model: '#e4dfda', off: '#3c3c38', hl: '#f5c2c8', ghost: 0xe4dfda, ghostOp: 0.14,
+              edge: 0x12130f, edgeOp: 0.35, hemi: [0xe4dfda, 0x2a2a26, 0.9], key: [0xfff1e2, 2.8], rim: [0xf5c2c8, 0.5], glow: 0.3 },
+  putty:    { name: '專刊', clear: 0xcac7b4, model: '#ffffff', off: '#cccccc', hl: '#ffdd00', ghost: 0xffffff, ghostOp: 0.6,
+              edge: 0x000000, edgeOp: 0.22, hemi: [0xffffff, 0x9d9886, 1.0], key: [0xfff4e8, 3.0], rim: [0xdfe6ee, 0.35], glow: 0.35 },
+  chips:    { name: '色票', clear: 0xe7e2d9, model: '#f6f3ee', off: '#d6cfc3', hl: '#4e292e', ghost: 0xffffff, ghostOp: 0.6,
+              edge: 0x393e38, edgeOp: 0.16, hemi: [0xffffff, 0xa9a294, 1.0], key: [0xfff4e8, 3.0], rim: [0xdfe6ee, 0.35], glow: 0.35 },
+};
+const THEME_ORDER = ['chips', 'terminal', 'putty'];
+let themeKey = (() => { try { const t = localStorage.getItem('dmpUiTheme'); return THEMES[t] ? t : 'chips'; } catch { return 'chips'; } })();
+let T = THEMES[themeKey];
+let BONE = T.model, ROSE = T.hl, VEIN = T.off;
+// 分色色盤＝使用者提供的 Color Chips 色票（灰藍／橄欖／灰玫瑰／赭／鏽棕 × 明到暗），排成相鄰色差最大
+const PAL = ['#455b64','#a47c6b','#6d7767','#9c836f','#804647','#757c79','#866243','#978179','#3a4d51','#807866',
+             '#6b382a','#747d7d','#91635d','#67695c','#95755a','#5a6564','#7a472e','#917f7b','#5e6459','#634b39'];
+const KIND_COLOR = ['#757c79','#a47c6b','#455b64','#9c836f','#6d7767','#3a4d51','#91635d','#866243','#807866','#747d7d','#978179','#7a472e'];
+const palColor = i => PAL[i % PAL.length];
+// 預設全用色票；勾「快易新材料色」才改用 DMP 裡的材料顯示色
+let useKyxColor = (() => { try { return localStorage.getItem('dmpKyxColor') === '1'; } catch { return false; } })();
+// 快易新材料色太暗（深底看不到）就不用，改用色盤
+const readable = hex => { if (!hex) return null; const c = new THREE.Color(hex), hsl = {}; c.getHSL(hsl); return hsl.l >= 0.35 ? hex : null; };
+
+// ---------- 場景 ----------
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(T.clear);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+// 等角（正交）與透視兩支相機，共用一組 OrbitControls
+const persp = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
+const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 5000);
+let orthoH = 50, fitR = 50;   // 正交相機半高、上次全景半徑（m）
+let projMode = (() => { try { return localStorage.getItem('dmpProj') || 'ortho'; } catch { return 'ortho'; } })();
+let camera = projMode === 'ortho' ? ortho : persp;
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+// 建築白模打光：天光＋固定方位太陽（柔和陰影）＋對側冷補光；光不跟相機轉，陰影才不會飄
+const hemi = new THREE.HemisphereLight(...T.hemi); scene.add(hemi);
+const sun = new THREE.DirectionalLight(...T.key); scene.add(sun); scene.add(sun.target);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+const rim = new THREE.DirectionalLight(...T.rim); scene.add(rim); scene.add(rim.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.16, depthWrite: false }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const SUN_DIR = new THREE.Vector3(-0.55, 1, 0.35).normalize(), FILL_DIR = new THREE.Vector3(0.6, 0.45, -0.45).normalize();
+function placeLights(box) {   // 依模型範圍擺太陽、陰影相機與承影地面
+  const c = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length() / 2 || 10;
+  sun.target.position.copy(c); sun.position.copy(c).addScaledVector(SUN_DIR, R * 2);
+  const sc = sun.shadow.camera; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = R * 0.5; sc.far = R * 4; sc.updateProjectionMatrix();
+  rim.target.position.copy(c); rim.position.copy(c).addScaledVector(FILL_DIR, R * 2);
+  ground.position.set(c.x, box.min.y - 0.02, c.z); ground.scale.setScalar(R * 8);
+}
+// 選取時讓亮顯構件自帶色光（參考圖裡亮燈的那棟），淡化的周邊不發光
+const GLOW = { value: 0 };
+
+// cm → m，Y 軸朝上，平面 (X, -Y)
+let cx = 0, cy = 0, cz = 0;
+{
+  let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity, mnz = Infinity, mxz = -Infinity;
+  for (const e of ELS) if (!e.v) for (const [p, z0, z1] of e.g) {
+    for (let i = 0; i < p.length; i += 2) { mnx = Math.min(mnx, p[i]); mxx = Math.max(mxx, p[i]); mny = Math.min(mny, p[i+1]); mxy = Math.max(mxy, p[i+1]); }
+    mnz = Math.min(mnz, z0); mxz = Math.max(mxz, z1);
+  }
+  if (isFinite(mnx)) { cx = (mnx + mxx) / 2; cy = (mny + mxy) / 2; cz = mnz; }
+}
+const S = 0.01;
+
+// ---------- 幾何：每種構件一個合併 mesh ----------
+const elInfo = ELS.map(() => ({}));   // kind, vStart, vCount, tri:[s,c], edge:[s,c], box
+const meshes = [];
+for (let k = 0; k < KINDS.length; k++) {
+  const ids = []; let nv = 0, nt = 0, ne = 0;
+  const tris = [];
+  ELS.forEach((e, i) => {
+    if (e.k !== k || !e.g.length) return;
+    ids.push(i);
+    const localTris = [];
+    for (const [p, z0, z1] of e.g) {
+      const n = p.length / 2;
+      if (n < 3) { localTris.push(null); continue; }
+      const contour = []; for (let j = 0; j < n; j++) contour.push(new THREE.Vector2(p[2*j], p[2*j+1]));
+      let cap = THREE.ShapeUtils.triangulateShape(contour, []);
+      localTris.push(cap);
+      nv += 2 * n; nt += (cap.length * 2 + n * 2) * 3; ne += n * 6;
+    }
+    tris.push(localTris);
+  });
+  if (!ids.length) { meshes.push(null); continue; }
+  const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
+  const triBase = new Uint32Array(nt), edgeBase = new Uint32Array(ne);
+  let v = 0, t = 0, ed = 0;
+  ids.forEach((i, ii) => {
+    const e = ELS[i], info = elInfo[i];
+    info.kind = k; info.vStart = v; const t0 = t, e0 = ed;
+    const box = new THREE.Box3();
+    e.g.forEach(([p, z0, z1], gi) => {
+      const cap = tris[ii][gi]; if (!cap) return;
+      const n = p.length / 2, b = v;
+      for (let j = 0; j < n; j++) {
+        const x = (p[2*j] - cx) * S, zz = -(p[2*j+1] - cy) * S;
+        pos.set([x, (z0 - cz) * S, zz], (b + j) * 3);
+        pos.set([x, (z1 - cz) * S, zz], (b + n + j) * 3);
+        box.expandByPoint(new THREE.Vector3(x, (z0 - cz) * S, zz)); box.expandByPoint(new THREE.Vector3(x, (z1 - cz) * S, zz));
+      }
+      for (const [a, bb, c] of cap) { triBase.set([b+a, b+c, b+bb], t); t += 3; triBase.set([b+n+a, b+n+bb, b+n+c], t); t += 3; }
+      for (let j = 0; j < n; j++) {
+        const j2 = (j + 1) % n;
+        triBase.set([b+j, b+j2, b+n+j2, b+j, b+n+j2, b+n+j], t); t += 6;
+        edgeBase.set([b+j, b+j2, b+n+j, b+n+j2, b+j, b+n+j], ed); ed += 6;
+      }
+      v += 2 * n;
+    });
+    info.vCount = v - info.vStart; info.tri = [t0, t - t0]; info.edge = [e0, ed - e0]; info.box = box;
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(nt), 1));
+  const solid = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide,
+                                                 polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  solid.onBeforeCompile = sh => {
+    sh.uniforms.uGlow = GLOW;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * uGlow;');
+  };
+  // 淡化層寫入深度：只留最前面一層，數千片半透明面才不會疊成白霧蓋住亮顯構件（亮顯構件在不透明 pass 先畫，不受影響）
+  const ghost = new THREE.MeshLambertMaterial({ color: T.ghost, flatShading: true, transparent: true, opacity: T.ghostOp, depthWrite: true, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geo, [solid, ghost]);
+  mesh.castShadow = mesh.receiveShadow = true;
+  // 淡化層深度預寫：先只寫深度，再畫顏色，半透明面只會疊最前面一層，不會由後往前疊成實心白塊
+  const prime = new THREE.Mesh(geo, [new THREE.MeshBasicMaterial({ visible: false }),
+                                     new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide })]);
+  prime.renderOrder = 1; mesh.renderOrder = 2;
+  scene.add(prime);
+  // X 光層：選取時把亮顯構件半透明疊在最上面，被白模擋住的（如樓版下的裝修）也看得到位置
+  const xray = new THREE.Mesh(geo, [new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+                                    new THREE.MeshBasicMaterial({ visible: false })]);
+  xray.renderOrder = 3; xray.visible = false;
+  scene.add(xray);
+  const egeo = new THREE.BufferGeometry();
+  egeo.setAttribute('position', geo.getAttribute('position'));
+  egeo.setIndex(new THREE.BufferAttribute(new Uint32Array(ne), 1));
+  const lines = new THREE.LineSegments(egeo, new THREE.LineBasicMaterial({ color: T.edge, transparent: true, opacity: T.edgeOp }));
+  scene.add(mesh); scene.add(lines);
+  meshes.push({ mesh, lines, xray, geo, egeo, triBase, edgeBase, ids, triElem: new Int32Array(nt / 3) });
+}
+
+// ---------- 數量列索引 ----------
+const rowEl = new Int32Array(Q.length);
+const itemKeys = Object.keys(ITEMS), itemIdx = new Map(itemKeys.map((k, i) => [k, i]));
+const rowItem = new Int32Array(Q.length);
+const elRows = ELS.map(() => []);
+Q.forEach((r, i) => { rowEl[i] = r[0]; rowItem[i] = itemIdx.get(r[1]); elRows[r[0]].push(i); });
+const hasQty = ELS.map((e, i) => elRows[i].length > 0);
+
+const DIMS = {
+  cat:   { name: '工項大類', key: r => ITEMS[itemKeys[rowItem[r]]].c || '其他', label: v => v },
+  item:  { name: '工項/材料', key: r => rowItem[r], label: v => ITEMS[itemKeys[v]].n, color: v => useKyxColor ? readable(ITEMS[itemKeys[v]].col) : null },
+  floor: { name: '樓層', key: r => ELS[rowEl[r]].f, label: v => floorLabel(v) },
+  kind:  { name: '構件類別', key: r => ELS[rowEl[r]].k, label: v => KINDS[v], color: v => KIND_COLOR[v] },
+  name:  { name: '構件編號', key: r => ELS[rowEl[r]].n || '(無編號)', label: v => v },
+  elem:  { name: '單一構件', key: r => rowEl[r], label: v => `${ELS[v].n || '#' + v}（${floorLabel(ELS[v].f)}）` },
+};
+const multiDA = new Set(FLOORS.map(f => f.da)).size > 1;
+function floorLabel(fi) { if (fi < 0) return '(未知樓層)'; const f = FLOORS[fi]; return (multiDA ? f.da + '棟 ' : '') + f.n + (/^[0-9]+$/.test(f.n) ? 'F' : ''); }
+const CAT_ORDER = ['結構', '鋼筋', '牆', '輕隔間', '門窗', '欄杆', '地坪', '平頂', '內牆面', '外牆面'];
+const catRank = c => { const i = CAT_ORDER.indexOf(c); return i < 0 ? 99 : i; };
+const floorOrder = v => -(v < 0 ? -1e9 : FLOORS[v].z) + (v < 0 ? 0 : FLOORS[v].da.charCodeAt(0) * 1e7);
+
+// ---------- 狀態 ----------
+let dimOrder = ['cat', 'item', 'floor', 'name'];
+const kindOn = KINDS.map(() => true);
+const floorOn = FLOORS.map(() => true);
+let showVirtual = false;
+let active = null;       // 目前選取的樹節點
+let searchText = '';
+
+// ---------- 分組下拉 ----------
+const dimsDiv = document.getElementById('dims');
+function renderDims() {
+  dimsDiv.innerHTML = '';
+  dimOrder.forEach((d, lvl) => {
+    const s = document.createElement('select'); s.className = 'pill';
+    for (const k of [...Object.keys(DIMS), '']) {
+      if (k && k !== d && dimOrder.includes(k)) continue;
+      const o = document.createElement('option'); o.value = k; o.textContent = k ? `${lvl + 1}. ${DIMS[k].name}` : `${lvl + 1}. (不再展開)`;
+      if (k === d) o.selected = true; s.appendChild(o);
+    }
+    s.onchange = () => { const v = s.value; dimOrder = v ? [...dimOrder.slice(0, lvl), v, ...dimOrder.slice(lvl + 1)] : dimOrder.slice(0, lvl); renderDims(); buildTree(); };
+    dimsDiv.appendChild(s);
+  });
+  if (dimOrder.length < Object.keys(DIMS).length) {
+    const s = document.createElement('select'); s.className = 'pill';
+    const o0 = document.createElement('option'); o0.textContent = '＋'; o0.value = ''; s.appendChild(o0);
+    for (const k of Object.keys(DIMS)) if (!dimOrder.includes(k)) { const o = document.createElement('option'); o.value = k; o.textContent = DIMS[k].name; s.appendChild(o); }
+    s.onchange = () => { if (s.value) { dimOrder.push(s.value); renderDims(); buildTree(); } };
+    dimsDiv.appendChild(s);
+  }
+}
+
+// ---------- 構件類別 chips ----------
+const kindsDiv = document.getElementById('kinds');
+KINDS.forEach((k, i) => {
+  if (!meshes[i]) return;
+  const c = document.createElement('span'); c.className = 'chip'; c.textContent = k;
+  c.onclick = () => { kindOn[i] = !kindOn[i]; c.classList.toggle('off', !kindOn[i]); buildTree(); };
+  kindsDiv.appendChild(c);
+});
+document.getElementById('chkVirtual').onchange = e => { showVirtual = e.target.checked; refresh(); };
+const chkKyx = document.getElementById('chkKyx');
+chkKyx.checked = useKyxColor;
+chkKyx.onchange = () => { useKyxColor = chkKyx.checked; try { localStorage.setItem('dmpKyxColor', useKyxColor ? '1' : '0'); } catch {} buildTree(); };
+
+// ---------- 樓層清單 ----------
+const floorsDiv = document.getElementById('floors');
+// 每層有數量的裝修構件數（DMP 常只算部分樓層的裝修）
+const FIN_KINDS = ['地坪', '平頂', '內牆面', '外牆面'];
+const finByFloor = FLOORS.map(() => ({}));
+ELS.forEach((e, i) => { const k = KINDS[e.k]; if (e.f >= 0 && hasQty[i] && FIN_KINDS.includes(k)) finByFloor[e.f][k] = (finByFloor[e.f][k] || 0) + 1; });
+const hasFin = finByFloor.some(o => Object.keys(o).length);
+function renderFloors() {
+  floorsDiv.innerHTML = '<div class="t tl"><span>樓層</span><a id="fAll">全選</a></div>' +
+    (hasFin ? '<div class="tl fin-key"><i class="fin">裝</i> 有裝修資料</div>' : '');
+  const order = FLOORS.map((f, i) => i).sort((a, b) => floorOrder(a) - floorOrder(b));
+  for (const i of order) {
+    const l = document.createElement('label');
+    const fin = Object.entries(finByFloor[i]);
+    const tag = fin.length ? ` <i class="fin" title="裝修：${fin.map(([k, n]) => `${k} ${n} 件`).join('、')}">裝</i>` : '';
+    l.innerHTML = `<input type="checkbox" ${floorOn[i] ? 'checked' : ''}> ${floorLabel(i)}${tag} <b title="只看這層">只看</b>`;
+    l.querySelector('input').onchange = ev => { floorOn[i] = ev.target.checked; buildTree(); };
+    l.querySelector('b').onclick = ev => { ev.preventDefault(); floorOn.fill(false); floorOn[i] = true; renderFloors(); buildTree(); fitTo(visibleEls()); };
+    floorsDiv.appendChild(l);
+  }
+  document.getElementById('fAll').onclick = () => { floorOn.fill(true); renderFloors(); buildTree(); };
+}
+
+// ---------- 數量樹 ----------
+const treeDiv = document.getElementById('tree');
+function rowVisible(r) { const e = ELS[rowEl[r]]; return kindOn[e.k] && (e.f < 0 || floorOn[e.f]); }
+function fmt(x) { const a = Math.abs(x); return x.toLocaleString('zh-TW', { maximumFractionDigits: a >= 1000 ? 1 : a >= 10 ? 2 : 3 }); }
+
+function groupRows(rows, dim) {
+  const m = new Map(), D = DIMS[dim];
+  for (const r of rows) { const k = D.key(r); let a = m.get(k); if (!a) m.set(k, a = []); a.push(r); }
+  const groups = [...m.entries()].map(([k, rs]) => ({ k, rows: rs }));
+  if (dim === 'floor') groups.sort((a, b) => floorOrder(a.k) - floorOrder(b.k));
+  else if (dim === 'cat') groups.sort((a, b) => catRank(a.k) - catRank(b.k));
+  else if (dim === 'kind') groups.sort((a, b) => a.k - b.k);
+  else if (dim === 'item') groups.sort((a, b) => {
+    const A = ITEMS[itemKeys[a.k]], B = ITEMS[itemKeys[b.k]];
+    return (catRank(A.c) - catRank(B.c)) || A.n.localeCompare(B.n, 'zh-Hant', { numeric: true });
+  });
+  else groups.sort((a, b) => String(DIMS[dim].label(a.k)).localeCompare(String(DIMS[dim].label(b.k)), 'zh-Hant', { numeric: true }));
+  return groups;
+}
+
+function nodeSummary(rows, itemFixed) {
+  const els = new Set(); let sum = 0;
+  for (const r of rows) { els.add(rowEl[r]); sum += Q[r][2]; }
+  return { els, sum: itemFixed ? sum : null };
+}
+
+let rootNode = null;
+function makeNode(label, rows, depth, path) {
+  const itemFixed = path.some(p => p.dim === 'item');
+  const s = nodeSummary(rows, itemFixed);
+  const unit = itemFixed ? ITEMS[itemKeys[path.find(p => p.dim === 'item').k]].u : '';
+  return { label, rows, depth, path, els: s.els, sum: s.sum, unit, children: null, open: false, color: null, div: null };
+}
+
+function buildTree() {
+  const keep = active && active !== rootNode ? active.path : null;
+  const rows = []; for (let r = 0; r < Q.length; r++) if (rowVisible(r)) rows.push(r);
+  rootNode = makeNode('全部', rows, 0, []);
+  rootNode.open = true;
+  treeDiv.innerHTML = '';
+  expand(rootNode);
+  rootNode.div = document.createElement('div');
+  for (const c of rootNode.children) treeDiv.appendChild(renderNode(c));
+  // 換主題／篩選後回到原本選的節點（分組順序改了就對不上，停在能對上的那層）
+  let n = rootNode;
+  if (keep) for (const [d, p] of keep.entries()) {
+    if (dimOrder[d] !== p.dim) break;
+    expand(n);
+    const c = n.children.find(c => c.path[d].k === p.k);
+    if (!c) break;
+    n = c;
+  }
+  active = null;
+  if (n === rootNode) setActive(rootNode); else selectNode(n);
+  document.getElementById('status').textContent =
+    `${ELS.filter((e, i) => hasQty[i]).length.toLocaleString()} 個有數量構件 · ${Q.length.toLocaleString()} 筆數量 · ${itemKeys.length} 個工項` +
+    (Object.keys(M.warn).length ? ' · 注意：' + Object.entries(M.warn).map(([k, v]) => `${k} ${v}`).join('、') : '');
+}
+
+function expand(node) {
+  if (node.children) return;
+  const dim = dimOrder[node.depth];
+  if (!dim) { node.children = []; return; }
+  const groups = groupRows(node.rows, dim);
+  node.children = groups.map((g, i) => {
+    const c = makeNode(DIMS[dim].label(g.k), g.rows, node.depth + 1, [...node.path, { dim, k: g.k }]);
+    c.color = (DIMS[dim].color && DIMS[dim].color(g.k)) || palColor(i);
+    c.parent = node;
+    return c;
+  });
+}
+
+function renderNode(node) {
+  const d = document.createElement('div'); d.className = 'node'; node.div = d;
+  const leaf = node.depth >= dimOrder.length;
+  let noGeo = 0; for (const e of node.els) if (elInfo[e].kind === undefined) noGeo++;
+  const lab = document.createElement('div'); lab.className = 'lab'; lab.style.setProperty('--d', node.depth - 1);
+  lab.innerHTML = `<span class="tw">${leaf ? '' : (node.open ? '▾' : '▸')}</span><span class="sw" style="background:${node.color}"></span>` +
+    `<span class="nm" title="${node.label}">${node.label}</span>` +
+    (node.sum !== null ? `<span class="qt">${fmt(node.sum)} ${node.unit}</span>` : '') +
+    `<span class="ct" ${noGeo ? `title="${noGeo} 件在 DMP 中沒有平面位置（如表格式樓梯），3D 無法亮顯"` : ''}>${node.els.size}件${noGeo ? '*' : ''}</span>`;
+  lab.onclick = ev => {
+    if (!leaf && (ev.target.classList.contains('tw') || active === node)) toggle(node);
+    if (active !== node) setActive(node);
+  };
+  lab.ondblclick = () => fitTo([...node.els]);
+  d.appendChild(lab);
+  if (node.open) appendChildren(node);
+  return d;
+}
+function appendChildren(node) {
+  expand(node);
+  const box = document.createElement('div'); box.className = 'kids';
+  for (const c of node.children) box.appendChild(renderNode(c));
+  node.div.appendChild(box);
+}
+function toggle(node) {
+  node.open = !node.open;
+  node.div.querySelector('.tw').textContent = node.open ? '▾' : '▸';
+  const k = node.div.querySelector(':scope > .kids');
+  if (node.open && !k) appendChildren(node); else if (k) k.style.display = node.open ? '' : 'none';
+}
+
+// ---------- 上色與亮顯 ----------
+const tmpC = new THREE.Color();
+function setElColor(i, hex) {
+  const inf = elInfo[i]; if (inf.kind === undefined) return;
+  const col = meshes[inf.kind].geo.getAttribute('color');
+  tmpC.set(hex);
+  for (let v = inf.vStart; v < inf.vStart + inf.vCount; v++) col.setXYZ(v, tmpC.r, tmpC.g, tmpC.b);
+}
+function visibleEls() {
+  const out = [];
+  ELS.forEach((e, i) => { if (elInfo[i].kind !== undefined && kindOn[e.k] && (e.f < 0 || floorOn[e.f]) && (hasQty[i] || showVirtual)) out.push(i); });
+  return out;
+}
+
+function setActive(node) {
+  if (active && active.div) active.div.classList.remove('active');
+  active = node;
+  if (node.div) node.div.classList.add('active');
+  refresh();
+}
+
+function refresh() {
+  const node = active || rootNode;
+  // 子節點分色；不在節點內的構件淡化
+  expand(node);
+  // 根層級：依構件類別上色；選了節點：依它的下一層分色
+  const colorOf = new Map();
+  if (node !== rootNode) {
+    const kids = node.children.length ? node.children : [node];
+    for (const c of kids) for (const e of c.els) if (!colorOf.has(e)) colorOf.set(e, c.color || BONE);
+  }
+  const hi = new Set();
+  const vis = visibleEls();
+  const searching = searchText.length > 0;
+  for (const i of vis) {
+    let on = node === rootNode ? hasQty[i] : colorOf.has(i);
+    if (searching) on = (ELS[i].n || '').toUpperCase().includes(searchText);
+    if (on) { hi.add(i); setElColor(i, searching ? ROSE : (colorOf.get(i) || BONE)); }
+    else setElColor(i, VEIN);
+  }
+  const ghostMode = node !== rootNode || searching;
+  GLOW.value = ghostMode ? T.glow : 0;
+  sun.shadow.intensity = ghostMode ? 0.6 : 1;   // 淡化層也會投影，選取時壓低一些
+  const useXray = ghostMode && hi.size < vis.length * 0.3;   // 大範圍選取本來就看得到，疊 X 光反而前後糊成一團
+  for (const m of meshes) if (m) m.xray.visible = useXray;
+  const visSet = new Set(vis);
+  for (const m of meshes) {
+    if (!m) continue;
+    const idx = m.geo.index.array, eidx = m.egeo.index.array;
+    let t = 0, ed = 0, tg;
+    const pass = (wantHi) => {
+      for (const i of m.ids) {
+        const inf = elInfo[i];
+        if (!visSet.has(i)) continue;
+        const isHi = hi.has(i) || !ghostMode;
+        if (isHi !== wantHi) continue;
+        idx.set(m.triBase.subarray(inf.tri[0], inf.tri[0] + inf.tri[1]), t);
+        m.triElem.fill(i, t / 3, (t + inf.tri[1]) / 3);
+        t += inf.tri[1];
+        if (wantHi) { eidx.set(m.edgeBase.subarray(inf.edge[0], inf.edge[0] + inf.edge[1]), ed); ed += inf.edge[1]; }
+      }
+    };
+    pass(true); tg = t; pass(false);
+    m.geo.clearGroups(); m.geo.addGroup(0, tg, 0); m.geo.addGroup(tg, t - tg, 1);
+    m.geo.setDrawRange(0, t); m.geo.index.needsUpdate = true;
+    m.egeo.setDrawRange(0, ed); m.egeo.index.needsUpdate = true;
+    m.geo.getAttribute('color').needsUpdate = true;
+    m.hiCount = tg / 3;
+    m.geo.computeBoundingSphere();
+  }
+  updateReadout(node, hi.size);
+}
+
+function updateReadout(node, nHi) {
+  const path = node.path.map(p => DIMS[p.dim].label(p.k));
+  document.getElementById('roL').textContent = node === rootNode ? `全部有數量構件 · ${FLOORS.length} 層` : path.join(' › ');
+  const v = document.getElementById('roV');
+  if (node.sum !== null) v.innerHTML = `${fmt(node.sum)}<small>${node.unit}</small>`;
+  else v.innerHTML = `${nHi.toLocaleString()}<small>件</small>`;
+  document.getElementById('roS').textContent = node.sum !== null ? `${nHi.toLocaleString()} 件構件 · ${node.rows.length.toLocaleString()} 筆數量`
+    : (node === rootNode ? '點左側數量樹 → 分色亮顯' : '選到工項層級才會加總數量');
+  renderLegend(node);
+}
+
+// 3D 圖例：目前節點的下一層，顏色＝模型上的顏色，點了往下鑽
+const LEGEND_MAX = 14;
+function renderLegend(node) {
+  const lg = document.getElementById('legend');
+  lg.innerHTML = '';
+  if (node === rootNode || !node.children || !node.children.length) return;
+  const val = c => c.sum !== null ? c.sum : c.els.size;
+  const kids = [...node.children].sort((a, b) => val(b) - val(a));
+  const max = Math.max(...kids.map(val)) || 1;
+  for (const c of kids.slice(0, LEGEND_MAX)) {
+    const d = document.createElement('div'); d.className = 'li'; d.title = c.label;
+    d.innerHTML = `<span class="sw" style="background:${c.color}"></span><span class="nm">${c.label}</span>` +
+      `<span class="qt">${c.sum !== null ? fmt(c.sum) + ' ' + c.unit : c.els.size.toLocaleString() + ' 件'}</span>` +
+      `<span class="bar"><i style="width:${(val(c) / max * 100).toFixed(1)}%;background:${c.color}"></i></span>`;
+    d.onclick = () => selectNode(c);
+    d.ondblclick = () => fitTo([...c.els]);
+    lg.appendChild(d);
+  }
+  if (kids.length > LEGEND_MAX) {
+    const m = document.createElement('div'); m.className = 'more tl'; m.textContent = `另有 ${kids.length - LEGEND_MAX} 項，見左側數量樹`;
+    lg.appendChild(m);
+  }
+}
+function selectNode(node) {
+  const chain = []; for (let p = node.parent; p && p !== rootNode; p = p.parent) chain.unshift(p);
+  for (const p of chain) if (!p.open) toggle(p);
+  setActive(node);
+  node.div?.querySelector(':scope > .lab')?.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- 點選構件 ----------
+const ray = new THREE.Raycaster();
+let downXY = null;
+renderer.domElement.addEventListener('pointerdown', e => downXY = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+  let best = null;
+  for (const m of meshes) {
+    if (!m) continue;
+    for (const h of ray.intersectObject(m.mesh, false)) {
+      const tri = Math.floor(h.faceIndex);
+      const ghosted = tri >= m.hiCount;
+      if (ghosted) continue;
+      if (!best || h.distance < best.d) best = { d: h.distance, el: m.triElem[tri] };
+      break;
+    }
+  }
+  if (best) showInfo(best.el); else closeInfo();
+});
+
+function showInfo(i) {
+  const e = ELS[i];
+  document.getElementById('infoT').textContent = `${KINDS[e.k]}　${e.n || ''}　（${floorLabel(e.f)}）`;
+  let h = '<table>';
+  for (const [k, v] of Object.entries(e.p)) if (v !== null && v !== '' && v !== undefined) h += `<tr><th>${k}</th><td colspan="3">${v}</td></tr>`;
+  if (elRows[i].length) {
+    h += '<tr class="h"><th>工項</th><th style="text-align:right">數量</th><th>單位</th><th></th></tr>';
+    for (const r of elRows[i]) {
+      const it = ITEMS[Q[r][1]];
+      h += `<tr><td class="it">${it.n}</td><td class="n it">${fmt(Q[r][2])}</td><td class="it">${it.u}</td><td></td></tr>`;
+      if (Q[r][3]) h += `<tr class="fr"><td colspan="4" class="f">${Q[r][3]}</td></tr>`;
+    }
+  } else h += '<tr><td colspan="4" class="f">此構件在 DMP 中沒有數量資料</td></tr>';
+  document.getElementById('infoB').innerHTML = h + '</table>';
+  document.getElementById('info').style.display = 'block';
+  view.classList.add('info-open');
+  setElColor(i, ROSE);
+  meshes[elInfo[i].kind].geo.getAttribute('color').needsUpdate = true;
+  clearTimeout(showInfo.t); showInfo.t = setTimeout(refresh, 900);
+}
+function closeInfo() { document.getElementById('info').style.display = 'none'; view.classList.remove('info-open'); }
+document.getElementById('infoX').onclick = closeInfo;
+
+// ---------- 相機 ----------
+function robustBox(list, robust) {
+  const box = new THREE.Box3();
+  if (robust && list.length > 50) {  // 去掉離群構件（如畫在建物外的補強筋虛版）
+    const cs = list.filter(i => elInfo[i].box).map(i => elInfo[i].box.getCenter(new THREE.Vector3()));
+    const q = (arr, t) => arr[Math.min(arr.length - 1, Math.floor(arr.length * t))];
+    const xs = cs.map(c => c.x).sort((a, b) => a - b), zs = cs.map(c => c.z).sort((a, b) => a - b);
+    const [x0, x1, z0, z1] = [q(xs, .02), q(xs, .98), q(zs, .02), q(zs, .98)];
+    const pad = Math.max(x1 - x0, z1 - z0) * 0.15;
+    list = list.filter(i => { const c = elInfo[i].box && elInfo[i].box.getCenter(new THREE.Vector3()); return c && c.x >= x0 - pad && c.x <= x1 + pad && c.z >= z0 - pad && c.z <= z1 + pad; });
+  }
+  for (const i of list) if (elInfo[i].box) box.union(elInfo[i].box);
+  return box;
+}
+function fitTo(list, robust = false) {
+  const box = robustBox(list, robust);
+  if (box.isEmpty()) return;
+  const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 || 1;
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  if (dir.lengthSq() < 0.5) dir.set(1, 0.8, 1).normalize();
+  controls.target.copy(c);
+  fitR = Math.max(fitR, r);
+  orthoH = r * 1.1; ortho.zoom = 1;
+  camera.position.copy(c).addScaledVector(dir, camera === ortho ? Math.max(r * 4, fitR * 2) : r / Math.sin(persp.fov * Math.PI / 360) * 1.1);
+  updateProj();
+}
+function updateProj() {
+  const a = view.clientWidth / Math.max(1, view.clientHeight);
+  persp.aspect = a; persp.near = fitR / 200; persp.far = fitR * 50;
+  ortho.left = -orthoH * a; ortho.right = orthoH * a; ortho.top = orthoH; ortho.bottom = -orthoH; ortho.near = 0.1; ortho.far = fitR * 50;
+  persp.updateProjectionMatrix(); ortho.updateProjectionMatrix();
+}
+// 等角（正交）↔ 透視：保持目前看的範圍大小
+function setProj(mode) {
+  const to = mode === 'ortho' ? ortho : persp, from = camera;
+  if (to !== from) {
+    const tan = Math.tan(persp.fov * Math.PI / 360), dir = from.position.clone().sub(controls.target).normalize();
+    if (to === ortho) { const d = from.position.distanceTo(controls.target); orthoH = d * tan; ortho.zoom = 1;
+                        ortho.position.copy(controls.target).addScaledVector(dir, Math.max(d, fitR * 2)); }
+    else persp.position.copy(controls.target).addScaledVector(dir, (orthoH / ortho.zoom) / tan);
+    camera = to; controls.object = to;
+  }
+  projMode = mode; updateProj();
+  document.getElementById('btnProj').textContent = mode === 'ortho' ? '等角' : '透視';
+  try { localStorage.setItem('dmpProj', mode); } catch {}
+}
+document.getElementById('btnProj').onclick = () => setProj(projMode === 'ortho' ? 'persp' : 'ortho');
+document.getElementById('btnFit').onclick = () => fitTo(visibleEls(), true);
+
+// ---------- 搜尋 ----------
+document.getElementById('search').oninput = e => { searchText = e.target.value.trim().toUpperCase(); refresh(); };
+
+// ---------- CSV ----------
+document.getElementById('btnCsv').onclick = () => {
+  const node = active || rootNode;
+  const esc = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  let out = '﻿樓層,構件類別,構件編號,工項,數量,單位,計算式\n';
+  for (const r of node.rows) {
+    const e = ELS[rowEl[r]], it = ITEMS[Q[r][1]];
+    out += [floorLabel(e.f), KINDS[e.k], e.n, it.n, Q[r][2], it.u, Q[r][3]].map(esc).join(',') + '\n';
+  }
+  const name = `${M.title}_${node.label}.csv`;
+  navigator.clipboard.writeText(out.replace(/^\uFEFF/, '').replace(/,/g, '\t')).then(
+    () => { const b = document.getElementById('btnCsv'), t = b.textContent; b.textContent = '已複製，可貼到 Excel'; setTimeout(() => b.textContent = t, 2000); },
+    () => {});
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'text/csv' })); a.download = name; a.click(); } catch {}
+};
+
+// ---------- 主題切換 ----------
+function applyTheme(key) {
+  themeKey = key; T = THEMES[key]; BONE = T.model; ROSE = T.hl; VEIN = T.off;
+  document.documentElement.dataset.theme = key === 'chips' ? 'putty chips' : key === 'putty' ? 'putty' : '';
+  renderer.setClearColor(T.clear);
+  hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2];
+  sun.color.set(T.key[0]); sun.intensity = T.key[1]; rim.color.set(T.rim[0]); rim.intensity = T.rim[1];
+  for (const m of meshes) if (m) {
+    m.mesh.material[1].color.set(T.ghost); m.mesh.material[1].opacity = T.ghostOp;
+    m.lines.material.color.set(T.edge); m.lines.material.opacity = T.edgeOp;
+  }
+  document.getElementById('btnTheme').textContent = '主題：' + T.name;
+  try { localStorage.setItem('dmpUiTheme', key); } catch {}
+  if (rootNode) buildTree();  // 色塊跟著換色盤
+}
+document.getElementById('btnTheme').onclick = () => applyTheme(THEME_ORDER[(THEME_ORDER.indexOf(themeKey) + 1) % THEME_ORDER.length]);
+
+// ---------- Esc：關明細，否則回上一層 ----------
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (document.getElementById('info').style.display === 'block') { closeInfo(); return; }
+  if (active && active.parent) selectNode(active.parent);
+});
+
+// ---------- 側欄拖曳寬度 ----------
+const app = document.getElementById('app'), gutter = document.getElementById('gutter');
+try { const w = localStorage.getItem('dmpSideW'); if (w) app.style.setProperty('--sideW', w + 'px'); } catch {}
+gutter.onpointerdown = e => {
+  gutter.setPointerCapture(e.pointerId); gutter.classList.add('drag');
+  gutter.onpointermove = ev => { app.style.setProperty('--sideW', Math.max(300, Math.min(innerWidth - 400, ev.clientX)) + 'px'); resize(); };
+  gutter.onpointerup = () => {
+    gutter.onpointermove = gutter.onpointerup = null; gutter.classList.remove('drag');
+    try { localStorage.setItem('dmpSideW', parseInt(getComputedStyle(app).getPropertyValue('--sideW'))); } catch {}
+  };
+};
+
+// ---------- 啟動 ----------
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); updateProj();
+  view.classList.toggle('narrow', w < 1000);
+}
+addEventListener('resize', resize); resize();
+applyTheme(themeKey); renderDims(); renderFloors(); buildTree();
+camera.position.set(60, 62, 60); setProj(projMode); fitTo(visibleEls(), true);
+placeLights(robustBox(visibleEls(), true));
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+document.getElementById('loading').remove();
+setTimeout(() => document.getElementById('hint').style.display = 'none', 6000);
+window.__dmp = { M, meshes, elInfo, refresh, setActive, get root() { return rootNode; }, fitTo, visibleEls, setProj, get camera() { return camera; } };
+</script>
+</body>
+</html>
